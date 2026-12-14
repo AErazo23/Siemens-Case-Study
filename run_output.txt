@@ -1,0 +1,63 @@
+/Users/alejandraerazo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/Trabajo/Applications/Graduate Program Industrial AI - Siemens Energy Barcelona/Case Study/anomaly_detection.py:178: UserWarning: obj.round has no effect with datetime, timedelta, or period dtypes. Use obj.dt.round(...) instead.
+  print(df.loc[i - 2:i + 2, cols].round(2).to_string())
+/Users/alejandraerazo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/Trabajo/Applications/Graduate Program Industrial AI - Siemens Energy Barcelona/Case Study/anomaly_detection.py:190: UserWarning: obj.round has no effect with datetime, timedelta, or period dtypes. Use obj.dt.round(...) instead.
+  print(df.loc[s:first:6, cols].round(2).to_string())
+/Users/alejandraerazo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/Trabajo/Applications/Graduate Program Industrial AI - Siemens Energy Barcelona/Case Study/anomaly_detection.py:199: UserWarning: obj.round has no effect with datetime, timedelta, or period dtypes. Use obj.dt.round(...) instead.
+  ["timestamp", "load", "load_median_prev_12h", "vibration", "score_baseline", "is_anomaly"]].round(2).to_string())
+Rows: 2000 | missing values: {'load': 12, 'temperature': 15, 'vibration': 3}
+
+Load regimes (share of rows):
+{'high': 0.46, 'mid': 0.29, 'low': 0.25}
+
+Mean sensor value per regime (shows load shifts the baseline):
+      temperature  vibration
+load                        
+low         55.22       1.85
+mid         64.58       2.74
+high        70.88       3.66
+
+Corr(temperature, EWMA(load, span)) on train: {1: np.float64(0.925), 3: np.float64(0.943), 6: np.float64(0.959), 12: np.float64(0.976), 18: np.float64(0.981), 24: np.float64(0.978), 36: np.float64(0.961)}
+
+Residual model: vibration = 0.79 + 3.05*load
+                temperature = 46.10 + 27.96*EWMA(load)
+
+=== Test window (rows 1200-1999): 4 true events, 196 anomalous rows ===
+                                threshold  precision  recall    F1 events_detected  false_alert_events  false_alert_rows_per_1000  median_delay_rows
+method                                                                                                                                              
+A. Rolling robust z (baseline)      10.62       0.00    0.00  0.00             0/4                   0                        0.0                NaN
+B. Load-residual model               2.55       0.98    0.85  0.91             4/4                   0                        5.0                1.0
+C. Isolation Forest                  0.62       0.98    0.48  0.65             3/4                   0                        2.5                2.0
+
+Per true event (delay in rows from event start to first alert; '-' = missed):
+  rows 1260-1262 (3 rows, load~0.85):  A=-  B=1  C=2
+  rows 1420-1559 (140 rows, load~0.90):  A=-  B=27  C=48
+  rows 1690-1692 (3 rows, load~0.57):  A=-  B=1  C=1
+  rows 1750-1799 (50 rows, load~0.35):  A=-  B=1  C=-
+
+--- Error analysis for B. Load-residual model ---
+Point-level false flags in test: 1  -> still in an alert after the 2-of-3 persistence rule: 0
+Example false flag (row 1939): an isolated noisy point, suppressed by persistence
+               timestamp  load  temperature  vibration  res_tmp  res_vib  score_residual  is_anomaly
+1937 2026-01-14 10:50:00  0.65        62.60       2.67    -2.35    -0.10            0.00           0
+1938 2026-01-14 11:00:00  0.65        64.05       2.90    -0.81     0.14            0.88           0
+1939 2026-01-14 11:10:00  0.72        64.30       3.37    -0.69     0.41            2.56           0
+1940 2026-01-14 11:20:00  0.66        63.86       2.62    -1.09    -0.19            0.00           0
+1941 2026-01-14 11:30:00  0.67        66.29       2.97     1.36     0.15            1.02           0
+
+False negatives: drift event rows 1420-1559, first alert at row 1447 (27 rows = 4.5 h late). Early rows look like this:
+               timestamp  load  temperature  vibration  res_tmp  res_vib  score_residual  is_anomaly
+1420 2026-01-10 20:40:00  0.84        67.17       3.04    -2.64    -0.30            0.00           1
+1426 2026-01-10 21:40:00  0.85        68.13       3.27    -1.58    -0.11            0.00           1
+1432 2026-01-10 22:40:00  0.84        69.46       3.58    -0.35     0.24            1.49           1
+1438 2026-01-10 23:40:00  0.89        70.76       3.98     0.14     0.49            3.09           1
+1444 2026-01-11 00:40:00  0.95        73.71       4.01     2.64     0.34            2.13           1
+
+Baseline: top-4 TRAIN scores (these set its threshold) - all normal rows right after a load drop:
+              timestamp  load  load_median_prev_12h  vibration  score_baseline  is_anomaly
+805 2026-01-06 14:10:00  0.27                  0.94       1.30           11.86           0
+820 2026-01-06 16:40:00  0.24                  0.93       1.47           11.62           0
+818 2026-01-06 16:20:00  0.27                  0.93       1.76           11.49           0
+801 2026-01-06 13:30:00  0.26                  0.94       1.58           11.13           0
+Baseline on the long drift event: alerted rows = 0 / 140
+
+Saved: results_summary.csv, plot_overview.png, plot_alerts_test.png, plot_load_vs_vibration.png, plot_threshold_tradeoff.png
